@@ -1,50 +1,118 @@
 <!-- TAGNET README HEADER — Catppuccin Mocha — do not edit by hand -->
 <div align="center">
 
-[![License](https://img.shields.io/github/license/e404-tagnet/radix-n-system?color=313244&labelColor=11111b&label=License&style=flat-square)](https://github.com/e404-tagnet/radix-n-system/blob/main/LICENSE)
-[![Status](https://img.shields.io/badge/Status-stable-a6e3a1?labelColor=11111b&style=flat-square)](https://github.com/e404-tagnet/radix-n-system/pulse)
-[![Version](https://img.shields.io/github/v/release/e404-tagnet/radix-n-system?color=313244&labelColor=11111b&label=Version&style=flat-square)](https://github.com/e404-tagnet/radix-n-system/releases)
-[![Repo](https://img.shields.io/badge/Repo-radix-n-system-94e2d5?labelColor=11111b&style=flat-square&logo=github&logoColor=94e2d5)](https://github.com/e404-tagnet/radix-n-system)
+[![License](https://img.shields.io/github/license/e404-tagnet/mast?color=313244&labelColor=11111b&label=License&style=flat-square)](https://github.com/e404-tagnet/mast/blob/main/LICENSE)
+[![Status](https://img.shields.io/badge/Status-instrument%20stage-f9e2af?labelColor=11111b&style=flat-square)](https://github.com/e404-tagnet/mast/pulse)
+[![Version](https://img.shields.io/github/v/release/e404-tagnet/mast?color=313244&labelColor=11111b&label=Version&style=flat-square)](https://github.com/e404-tagnet/mast/releases)
+[![Repo](https://img.shields.io/badge/Repo-mast-94e2d5?labelColor=11111b&style=flat-square&logo=github&logoColor=94e2d5)](https://github.com/e404-tagnet/mast)
 [![Tagnet](https://img.shields.io/badge/By-Tagnet-89dceb?labelColor=11111b&style=flat-square&logo=tag&logoColor=89dceb)](https://tagnet.dev)
 
 </div>
 <!-- TAGNET README HEADER — end -->
 
-# radix-n-system / AXON
+# MaST — Machina Strata
 
-> *A language whose semantics derive from machine architecture, not human metaphor.*
+> A language machine-built, not machine-shaped.
 
-This repository holds research materials for **AXON**, a compute-first programming language experiment. The current work is a pre-discovery framing document and project plan, not a working compiler.
+**Status: instrument stage.** Nothing here claims to be a language yet. What
+exists is a measuring instrument and a blind search over a machine-side program
+representation. If a language appears, it is a finding, not a deliverable.
 
-## Problem statement
+This repository was previously `radix-n-system`, and the imagined language was
+called AXON. Both names are retired. The original framing decks are kept in
+[`docs/archive/`](./docs/archive) as provenance — they record what was believed
+before anything was measured.
 
-Mainstream languages encode human cognitive habits: named variables, linear text, sequential metaphor, base-10 assumptions. Compilers then spend enormous effort translating those abstractions back into registers, pipelines, memory hierarchies, and instruction parallelism.
+- **MaST** — the programme: instruments, measurements, findings.
+- **Chert** — the representation, and any language that emerges from it. Named
+  for the stone shaped by *knapping*: reduction, not addition. You strike
+  material away and the form appears. That is the method.
 
-**Hypothesis:** a language whose primary abstraction mirrors the machine's execution model could eliminate whole classes of translation overhead and expose optimisation space humans would not naturally write toward.
+## The claim
 
-## Documents
+Not "a new programming language". One falsifiable sentence:
 
-| File | Purpose |
-|---|---|
-| [`compute_first_language_pm_.html`](./compute_first_language_pm_.html) | Project Initiation Document — v0.1 draft |
-| [`compute_first_language_pm_plan.html`](./compute_first_language_pm_plan.html) | Planning variant of the PID |
-| [`LICENSE`](./LICENSE) | GPL-3.0 |
+> A program expressed as an explicit schedule — operations, dependency order,
+> working-set size — reaches performance ordinary source code cannot, because a
+> compiler will not reorder across the constraints a human wrote down.
 
-## Phases (from PID)
+If that is false, the programme is empty. That is the point of stating it this
+way.
 
-1. **Phase 0 — Needs + constraint analysis** *(blocker)*: define "compute-first", map target hardware, set measurable success criteria.
-2. **Phase 1 — Core compute model**: dataflow, SSA-native, actor, or hardware-description logic.
-3. **Phase 2 — Semantics + syntax**: formal semantics first; syntax is a reversible view over the IR.
-4. **Phase 3 — Human interface layer**: kept separate, generatable on top.
-5. **Phase 4 — Prototype runtime**: single target, benchmarked against C.
+## Death condition
 
-## Status
+Written before the first measurement, dated, not renegotiated afterwards:
 
-Pre-discovery. No compiler, no formal semantics, no runtime yet. This is a research framing exercise.
+> If the best schedule found in the machine-side representation fails to beat the
+> equivalent textbook C by 10% on measured wall time, the representation adds
+> nothing and Chert is abandoned.
 
-## License
+A project that cannot fail cannot teach anything.
 
-Licensed under [GPL-3.0](./LICENSE).
+## What is actually built
+
+| Component | File | What it does |
+|---|---|---|
+| Vocabulary | `chert/isa.py` | The machine's op set: `add`, `sub`, `mul`, `fma`. No loops, no variables, no control flow, no functions. |
+| Bridge | `chert/emit.py` | Candidate → C. Two emitters — textbook and tiled — compiled into one binary, timed under identical conditions. |
+| Stopwatch | `chert/runner.py` | Real compiler, real hardware, median of repeated runs. Never a simulated cost model. |
+| Blind generator | `chert/gen.py` | Random schedules. Deliberately stupid: a clever mutation operator is a human opinion with a keyboard. |
+| The eye | `chert/eye.py` | Candidate → dependency diagram, as SVG. You cannot steer what you cannot see. |
+| Site plan | `chert/terrain.py` | Population → scatter plot. The search landscape, drawn. |
+
+## Use
+
+```bash
+python3 -m chert eye                 # draw the textbook schedule
+python3 -m chert grid --ops 10       # sweep tiling over one fixed schedule
+python3 -m chert sample 24 --seed 1  # blind sample, writes results/terrain
+```
+
+Requires `gcc`. Writes `.cache/build/` (compiled candidates) and `results/`.
+
+## Instrument rules
+
+Not style preferences. Each exists because breaking it turns a measurement back
+into an opinion.
+
+1. Write the fitness function before the search.
+2. Never look at candidates mid-run. Log only, look at the end.
+3. Keep the losers. Near-misses are the data; delete them and you cannot tell a
+   found structure from a lucky stumble.
+4. Run twice from different seeds. Convergence is signal; divergence measures
+   your own bias.
+5. Never simulate the score. Simulate the space if it is cheaper — never the judge.
+6. Never name a pattern by its human function. Call a shape by its shape.
+7. Never add a primitive because a result was awkward to express. That is
+   guidance, not discovery.
+
+## Provenance: what already lost
+
+The premise that the machine's own structure should be primary has been tried.
+Knowing where it died is cheaper than repeating it.
+
+- **Lisp machines** — vertical integration bought unmatched productivity, then
+  the entire stack went obsolete on one day. The "machine-natural" form it
+  encoded was the Lisp bias, renamed.
+- **Forth chips** — minimalism is real, but the stack exists to make a tiny
+  compiler possible. It is not a mirror of the CPU.
+- **Connection Machine** — parallelism taken seriously, then beaten on
+  price-performance by commodity clusters.
+- **Transputer** — concurrency cast in silicon. A feature in hardware cannot be
+  revised, and the line was sold off.
+- **Itanium / EPIC** — *the closest precedent.* Its thesis was "move the
+  intelligence into the compiler, keep the hardware simple". It shipped at
+  enormous cost and lost, because a compiler cannot know at compile time what
+  will be resident at run time. Any claim made here must explain why it is not
+  Itanium again.
+- **APL / J** — terseness is a human aesthetic optimisation, not a machine one.
+
+The pattern: **every removed bias is replaced by another bias.** The goal is not
+purity. It is to *measure* how much human assumption is still load-bearing.
+
+## Licence
+
+GPL-3.0. See [`LICENSE`](./LICENSE).
 
 <!-- TAGNET README FOOTER — start -->
 
