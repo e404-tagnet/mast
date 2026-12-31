@@ -284,7 +284,15 @@ class Measurement:
             "n_ops": self.candidate.n_ops,
             "n_chains": len(self.candidate.chains),
             "chains": [
-                [{"kind": o.kind, "dst": o.dst, "args": list(o.args)} for o in ch]
+                [
+                    {
+                        "kind": o.kind,
+                        "dst": o.dst,
+                        "args": list(o.args),
+                        "param": o.param,
+                    }
+                    for o in ch
+                ]
                 for ch in self.candidate.chains
             ],
             "textbook_ns": self.textbook_ns,

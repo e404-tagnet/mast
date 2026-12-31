@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="ui-monospace, monospace">
 <rect width="960" height="560" fill="#1e1e2e"/>
 <rect x="92" y="72" width="690" height="414" fill="#181825"/>
-<line x1="92" y1="414.2" x2="782" y2="414.2" stroke="#313244" stroke-width="1"/>
-<text x="80" y="418.2" fill="#6c7086" font-size="12" text-anchor="end">1.00x</text>
-<line x1="92" y1="330.4" x2="782" y2="330.4" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
-<text x="80" y="334.4" fill="#6c7086" font-size="12" text-anchor="end">1.25x</text>
-<line x1="92" y1="246.5" x2="782" y2="246.5" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
-<text x="80" y="250.5" fill="#6c7086" font-size="12" text-anchor="end">1.50x</text>
-<line x1="92" y1="162.6" x2="782" y2="162.6" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
-<text x="80" y="166.6" fill="#6c7086" font-size="12" text-anchor="end">1.75x</text>
-<line x1="92" y1="78.8" x2="782" y2="78.8" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
-<text x="80" y="82.8" fill="#6c7086" font-size="12" text-anchor="end">2.00x</text>
-<line x1="92" y1="414.2" x2="782" y2="414.2" stroke="#f38ba8" stroke-width="1.6" opacity="0.8"/>
-<text x="774" y="406.2" fill="#f38ba8" font-size="12" text-anchor="end">textbook baseline 1.00x</text>
+<line x1="92" y1="416.8" x2="782" y2="416.8" stroke="#313244" stroke-width="1"/>
+<text x="80" y="420.8" fill="#6c7086" font-size="12" text-anchor="end">1.00x</text>
+<line x1="92" y1="338.1" x2="782" y2="338.1" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="80" y="342.1" fill="#6c7086" font-size="12" text-anchor="end">1.25x</text>
+<line x1="92" y1="259.5" x2="782" y2="259.5" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="80" y="263.5" fill="#6c7086" font-size="12" text-anchor="end">1.50x</text>
+<line x1="92" y1="180.8" x2="782" y2="180.8" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="80" y="184.8" fill="#6c7086" font-size="12" text-anchor="end">1.75x</text>
+<line x1="92" y1="102.2" x2="782" y2="102.2" stroke="#313244" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="80" y="106.2" fill="#6c7086" font-size="12" text-anchor="end">2.00x</text>
+<line x1="92" y1="416.8" x2="782" y2="416.8" stroke="#f38ba8" stroke-width="1.6" opacity="0.8"/>
+<text x="774" y="408.8" fill="#f38ba8" font-size="12" text-anchor="end">textbook baseline 1.00x</text>
 <line x1="116.8" y1="72" x2="116.8" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
 <text x="116.8" y="508" fill="#6c7086" font-size="12" text-anchor="middle">10 KiB</text>
 <line x1="403.3" y1="72" x2="403.3" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
 <text x="403.3" y="508" fill="#6c7086" font-size="12" text-anchor="middle">98 KiB</text>
 <line x1="689.8" y1="72" x2="689.8" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
 <text x="689.8" y="508" fill="#6c7086" font-size="12" text-anchor="middle">977 KiB</text>
-<circle cx="609.5" cy="122.0" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
-<circle cx="264.5" cy="121.5" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="609.5" cy="112.1" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="264.5" cy="132.3" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
 <circle cx="92.0" cy="445.9" r="5.3" fill="#fab387" fill-opacity="0.55" stroke="#fab387" stroke-width="1.2"/>
-<circle cx="437.0" cy="116.4" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
-<circle cx="264.5" cy="112.1" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
-<circle cx="782.0" cy="125.4" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
-<text x="276.5" y="102.1" fill="#a6e3a1" font-size="12">best 1.90x · tile 1024</text>
+<circle cx="437.0" cy="143.2" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="264.5" cy="155.6" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
+<circle cx="782.0" cy="147.2" r="5.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
+<text x="621.5" y="102.1" fill="#a6e3a1" font-size="12">best 1.97x · tile 16384</text>
 <text x="92" y="34" fill="#cdd6f4" font-size="17">shuffle-map, blind sample seed 2, 6 candidates</text>
 <text x="92" y="536" fill="#6c7086" font-size="13">working set per tile (log) — dots are candidates, radius = op count</text>
 <text x="22" y="56" fill="#6c7086" font-size="13">speed vs textbook</text>

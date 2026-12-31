@@ -242,10 +242,23 @@ def cmd_landscape(args) -> None:
         return
 
     by_problem: dict[str, list[list]] = {}
+    skipped = []
     for name in names:
-        ms = _rehydrate(RESULTS / name)
+        try:
+            ms = _rehydrate(RESULTS / name)
+        except (ValueError, KeyError) as exc:
+            # a file written before a representation change is not readable under
+            # the current rules; say so rather than silently dropping it
+            skipped.append(f"{name} ({exc})")
+            continue
         stem = name[:-5].split("-seed")[0]
         by_problem.setdefault(stem, []).append(ms)
+    if skipped:
+        print(f"skipped {len(skipped)} unreadable result file(s):")
+        for line in skipped[:4]:
+            print(f"  - {line}")
+        print("  (re-run `python3 -m chert rung1 --churn` to regenerate)")
+        print()
 
     for prob, runs in sorted(by_problem.items()):
         flat = [m for run in runs for m in run]
