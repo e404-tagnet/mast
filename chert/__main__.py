@@ -17,7 +17,7 @@ import statistics
 import time
 from pathlib import Path
 
-from . import calibrate, eye, gen, motif, runner, terrain
+from . import calibrate, eye, gen, landscape, motif, runner, terrain
 from .isa import Candidate, Measurement, Op
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
@@ -26,7 +26,10 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 def _rehydrate_candidate(row: dict) -> Candidate:
     if "chains" in row:
         chains = tuple(
-            tuple(Op(o["kind"], o["dst"], tuple(o["args"])) for o in ch)
+            tuple(
+                Op(o["kind"], o["dst"], tuple(o["args"]), o.get("param", ""))
+                for o in ch
+            )
             for ch in row["chains"]
         )
         return Candidate(width=row["width"], tile=row["tile"], chains=chains)
@@ -141,8 +144,18 @@ def cmd_rung1(args) -> None:
         print("  recurring motifs among the better half:")
         print(motif.format_motifs(mot))
         kpi = motif.bias_kpi(allms)
+        idio = motif.idiom_kpi(allms)
+        land = landscape.report(allms)
         print(f"  bias KPI: {kpi['ratio']:.2f} of recurring structure is the human "
               f"concept 'map' ({kpi['elementwise']}/{kpi['occurrences']} occurrences)")
+        print(f"  idiom distance: {idio['ratio']:.2f} of recurring structure matches a "
+              f"known human idiom ({idio['matched']}/{idio['occurrences']}); "
+              f"seen {', '.join(idio.get('idioms_seen') or ['none'])}")
+        d, r = land["degeneracy"], land["ruggedness"]
+        print(f"  fold: {d['distinct_near_best']} distinct shapes within 5% of best "
+              f"({d['ratio']:.2f} degeneracy), step-1 cost spread {r['step1_spread']:.3f} "
+              f"vs far {r['far_spread']:.3f} (ruggedness {r['ratio']:.2f}), "
+              f"pure-map {land['pure_map_fraction']:.2f}")
 
         print(f"  median speedup {statistics.median(speedups):.2f}x, "
               f"best {best.speedup:.2f}x at tile {best.candidate.tile}, "
@@ -162,6 +175,8 @@ def cmd_rung1(args) -> None:
             "best_implied_gbs": best.implied_gbs,
             "convergence": conv,
             "bias_kpi": kpi,
+            "idiom_kpi": idio,
+            "landscape": land,
             "motifs": [{"gram": list(g), "count": c} for g, c in mot.most_common(8)],
         }
 
@@ -219,6 +234,46 @@ def cmd_plot(args) -> None:
     print(f"wrote {out.relative_to(RESULTS.parent)}")
 
 
+def cmd_landscape(args) -> None:
+    """Ask the folding questions about runs already measured."""
+    names = args.names or sorted(p.name for p in RESULTS.glob("rung1-*seed*.json"))
+    if not names:
+        print("no runs found in results/ — run `python3 -m chert rung1 --churn` first")
+        return
+
+    by_problem: dict[str, list[list]] = {}
+    for name in names:
+        ms = _rehydrate(RESULTS / name)
+        stem = name[:-5].split("-seed")[0]
+        by_problem.setdefault(stem, []).append(ms)
+
+    for prob, runs in sorted(by_problem.items()):
+        flat = [m for run in runs for m in run]
+        if not flat:
+            continue
+        land = landscape.report(flat)
+        d, r = land["degeneracy"], land["ruggedness"]
+        print(f"== {prob} ({len(flat)} candidates, {len(runs)} seed(s))")
+        print(f"   degeneracy: {d['distinct_near_best']} distinct shapes within 5% of best "
+              f"of {d['n_near_best']} near-best  -> {d['ratio']:.2f}")
+        print(f"   ruggedness: one-edit cost spread {r['step1_spread']:.3f} vs far-pair "
+              f"{r['far_spread']:.3f}  -> {r['ratio']:.2f}")
+        print(f"   pure map:   {land['pure_map_fraction']:.2f} of candidates never move "
+              f"data between lanes")
+        if len(runs) >= 2:
+            st = landscape.basin_stability(runs[0], runs[1])
+            print(f"   basin stability across seeds: {st['shared']}/{st['top_k']} shared "
+                  f"(jaccard {st['jaccard']:.2f})")
+        print()
+
+    out = RESULTS / "landscape.json"
+    out.write_text(json.dumps(
+        {k: landscape.report([m for run in v for m in run]) for k, v in by_problem.items()},
+        indent=2,
+    ))
+    print("wrote results/landscape.json")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="chert")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -265,6 +320,10 @@ def main(argv=None) -> None:
     pl = sub.add_parser("plot", help="re-draw a saved run without re-measuring")
     pl.add_argument("name", help="file in results/, e.g. rung1-wide-8buf-seed1.json")
     pl.set_defaults(func=cmd_plot)
+
+    lc = sub.add_parser("landscape", help="folding view over saved runs (no re-measuring)")
+    lc.add_argument("names", nargs="*", help="files in results/; default: all rung1-*")
+    lc.set_defaults(func=cmd_landscape)
 
     cb = sub.add_parser("calibrate", help="measure this machine's streaming bandwidth")
     cb.add_argument("--force", action="store_true")

@@ -77,6 +77,82 @@ def bias_kpi(ms: list[Measurement], n: int = 3, top: int = 10) -> dict:
     }
 
 
+# The catalogue of idioms a person would recognise. Fixed in advance, on purpose:
+# if a motif matches nothing here, it is a shape no human idiom describes, and the
+# fraction of those is the only honest measure of how machine-native the result is.
+IDIOMS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "map": (("elem*",),),
+    "map->fold": (("elem*", "red"),),
+    "fold->map": (("red", "elem*"),),
+    "shuffle->map": (("perm", "elem*"),),
+    "map->shuffle": (("elem*", "perm"),),
+    "shuffle->map->fold": (("perm", "elem*", "red"),),
+}
+
+ELEM = ("add", "sub", "mul", "fma")
+
+
+def _matches(gram: tuple, pattern: tuple) -> bool:
+    """Tiny matcher: 'elem*' means one or more elementwise ops in a row."""
+    def walk(g: int, p: int) -> bool:
+        if p == len(pattern):
+            return g == len(gram)
+        token = pattern[p]
+        if token == "elem*":
+            k = g
+            while k < len(gram) and gram[k] in ELEM:
+                k += 1
+            if k == g:
+                return False
+            for end in range(g + 1, k + 1):
+                if walk(end, p + 1):
+                    return True
+            return False
+        return g < len(gram) and gram[g] == token and walk(g + 1, p + 1)
+
+    return walk(0, 0)
+
+
+def idiom_of(gram: tuple) -> str | None:
+    for name, patterns in IDIOMS.items():
+        if any(_matches_single(gram, pattern) for pattern in patterns):
+            return name
+    return None
+
+
+def _matches_single(gram: tuple, pattern: tuple) -> bool:
+    return _matches(gram, pattern)
+
+
+def idiom_kpi(ms: list[Measurement], n: int = 3, top: int = 12) -> dict:
+    """Fraction of recurring structure that a known human idiom describes.
+
+    Lower is better and 1.00 is the floor of the current design: while every motif
+    is a map, nothing has been found that a person could not have written.
+    """
+    motifs = corpus_motifs(ms, n=n).most_common(top)
+    total = sum(c for _, c in motifs)
+    if not total:
+        return {"matched": 0, "occurrences": 0, "ratio": 0.0, "unmatched": []}
+
+    matched, unmatched = 0, []
+    for gram, count in motifs:
+        name = idiom_of(gram)
+        if name:
+            matched += count
+        else:
+            unmatched.append({"gram": list(gram), "count": count})
+    return {
+        "matched": matched,
+        "occurrences": total,
+        "ratio": matched / total,
+        "idioms_seen": sorted(
+            {idiom_of(g) for g, _ in motifs if idiom_of(g)}
+        ),
+        "unmatched": unmatched,
+    }
+
+
 def convergence(ms_a: list[Measurement], ms_b: list[Measurement], quartile: float = 0.25) -> dict:
     """Do two independent lineages find the same shapes?
 

@@ -21,7 +21,24 @@ ARITY: dict[str, int] = {
     "sub": 2,
     "mul": 2,
     "fma": 3,
+    # cross-lane: the two that are not a map. `perm` moves data between lanes,
+    # `red` folds a whole tile to one value. Neither can be written as "lane i
+    # depends on lane i", and no loop shape expresses them.
+    "perm": 1,
+    "red": 1,
 }
+
+# Butterfly stages of a shuffle network. Every one is tile-invariant: XOR with a
+# constant moves data the same way inside a 1024-lane tile as inside a 1M-lane one,
+# so the textbook, scheduled and ceiling forms still compute the same answer.
+PERMUTATIONS: dict[str, str] = {
+    "xor1": "swap adjacent lanes",
+    "xor2": "butterfly, stage 2",
+    "xor4": "butterfly, stage 4",
+}
+
+# Scalars: places a cross-lane fold can land. One value, not a lane-wise array.
+SCALARS: tuple[str, ...] = ("s0", "s1")
 
 SYMBOL: dict[str, str] = {
     "add": "+",
@@ -50,6 +67,7 @@ class Op:
     kind: str
     dst: str
     args: tuple[str, ...]
+    param: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in ARITY:
@@ -58,9 +76,18 @@ class Op:
             raise ValueError(
                 f"{self.kind} takes {ARITY[self.kind]} sources, got {len(self.args)}"
             )
-        for name in (self.dst, *self.args):
+        for name in self.args:
             if name not in BUFFERS:
                 raise ValueError(f"unknown buffer: {name!r}")
+        if self.kind == "red":
+            if self.dst not in SCALARS:
+                raise ValueError(f"red must write a scalar, got {self.dst!r}")
+        elif self.dst not in BUFFERS:
+            raise ValueError(f"unknown buffer: {self.dst!r}")
+        if self.kind == "perm" and self.param not in PERMUTATIONS:
+            raise ValueError(
+                f"perm needs a permutation from {sorted(PERMUTATIONS)}, got {self.param!r}"
+            )
 
     def as_c(self, idx: str, scale: str | None = None) -> str:
         """Elementwise C for lane `idx`.
@@ -78,7 +105,8 @@ class Op:
         return f"{self.dst}[{idx}] = {src[0]} {SYMBOL[self.kind]} {src[1]};"
 
     def reads(self) -> tuple[str, ...]:
-        return self.args
+        # a fold reads its own accumulator: `s += acc` depends on the old value
+        return self.args + ((self.dst,) if self.kind == "red" else ())
 
     def writes(self) -> tuple[str, ...]:
         return (self.dst,)
@@ -104,6 +132,11 @@ class Candidate:
             raise ValueError("tile must be positive")
         if self.tile > self.width:
             raise ValueError("tile exceeds width")
+        if self.width % self.tile:
+            raise ValueError(
+                "tile must divide width exactly: a partial tile would fold a "
+                "different set of lanes than the full-width form"
+            )
         if not self.chains:
             raise ValueError("a candidate needs at least one chain")
         self._check_independence()
@@ -156,13 +189,27 @@ class Candidate:
 
     @property
     def touched(self) -> tuple[str, ...]:
-        """Buffers this candidate touches, in first-read order."""
+        """Buffers this candidate touches, in first-read order. Scalars excluded."""
         seen: list[str] = []
         for op in self.ops:
             for name in (*op.reads(), *op.writes()):
-                if name not in seen:
+                if name in BUFFERS and name not in seen:
                     seen.append(name)
         return tuple(seen)
+
+    @property
+    def scalars(self) -> tuple[str, ...]:
+        """Fold accumulators this candidate uses."""
+        out: list[str] = []
+        for op in self.ops:
+            if op.kind == "red" and op.dst not in out:
+                out.append(op.dst)
+        return tuple(out)
+
+    @property
+    def is_pure_map(self) -> bool:
+        """True when nothing crosses a lane. Every candidate in the first runs was."""
+        return all(op.kind in ("add", "sub", "mul", "fma") for op in self.ops)
 
     @property
     def working_set_bytes(self) -> int:
@@ -178,16 +225,20 @@ class Candidate:
         return (
             self.width,
             self.tile,
-            tuple(tuple((o.kind, o.dst, o.args) for o in ch) for ch in self.chains),
+            tuple(
+                tuple((o.kind, o.dst, o.args, o.param) for o in ch) for ch in self.chains
+            ),
         )
 
     def shape_signature(self) -> tuple:
         """Structure with tiling, width and buffer names removed: the *form*."""
-        return tuple(tuple((o.kind, len(o.args)) for o in ch) for ch in self.chains)
+        return tuple(
+            tuple((o.kind, len(o.args), o.param) for o in ch) for ch in self.chains
+        )
 
     def flat_signature(self) -> tuple:
         """Form with the chain partition discarded: the raw form stream."""
-        return tuple((o.kind, len(o.args)) for o in self.ops)
+        return tuple((o.kind, len(o.args), o.param) for o in self.ops)
 
 
 @dataclass(frozen=True, slots=True)

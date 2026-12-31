@@ -12,7 +12,12 @@ from dataclasses import dataclass
 
 from .isa import BUFFERS, TILES, Candidate, Op
 
-WIDTH = 1 << 20  # 1M doubles = 8 MiB per buffer: far larger than any cache
+# 8M doubles = 64 MiB per buffer. Deliberately far larger than this machine's
+# 16 MiB last-level cache: at 8 MiB per buffer, three of them fit in L3 and stay
+# resident across repetitions, which contaminates the comparison. Churn stops the
+# compiler hoisting but cannot evict data, so the buffer has to be big enough that
+# residency is impossible.
+WIDTH = 1 << 23
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +59,30 @@ CORPUS: tuple[Problem, ...] = (
                 Op("add", "a", ("b", "e")),
                 Op("mul", "d", ("e", "f")),
                 Op("fma", "a", ("d", "a", "b")),
+            ),
+        ),
+    ),
+    # demands a cross-lane fold: nothing in a pure map can sum across lanes
+    Problem(
+        name="fold-tail",
+        width=WIDTH,
+        chains=(
+            (
+                Op("add", "a", ("b", "e")),
+                Op("fma", "a", ("a", "b", "e")),
+                Op("red", "s0", ("a",)),
+            ),
+        ),
+    ),
+    # demands a shuffle: data must move between lanes before it is used
+    Problem(
+        name="shuffle-map",
+        width=WIDTH,
+        chains=(
+            (
+                Op("perm", "d", ("e",), param="xor1"),
+                Op("add", "a", ("d", "b")),
+                Op("fma", "a", ("a", "d", "e")),
             ),
         ),
     ),
@@ -133,7 +162,17 @@ def random_candidate(rng: random.Random, prob: Problem) -> Candidate:
         write_bufs = (w,) if rng.random() < 0.6 else tuple(
             b for b in pool if b not in readers
         )
-        chains.append(_random_chain(rng, write_bufs, readers, rng.randint(1, 4)))
+        chain = list(_random_chain(rng, write_bufs, readers, rng.randint(1, 4)))
+        # a shuffle at the head: data moves between lanes before any arithmetic
+        if rng.random() < 0.30 and len(chain[0].args) >= 1:
+            chain[0] = Op("perm", w, (chain[0].args[0],),
+                          param=rng.choice(["xor1", "xor2", "xor4"]))
+        chains.append(tuple(chain))
+
+    # one chain may end in a fold: the only way a value may cross every lane
+    if rng.random() < 0.35:
+        i = rng.randrange(len(chains))
+        chains[i] = chains[i] + (Op("red", "s0", (chains[i][0].dst,)),)
 
     tile = min(rng.choice(TILES), prob.width)
     try:

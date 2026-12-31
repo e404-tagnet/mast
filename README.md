@@ -41,7 +41,10 @@ Not "a new programming language". One falsifiable sentence:
 > compiler will not reorder across the constraints a human wrote down.
 
 If that is false, the programme is empty. That is the point of stating it this
-way. Current answer: it is true, by roughly 2x, and no better than a human.
+way. Current answer: it is true, by roughly 2x, and no better than a human — and the
+folding analysis in [`docs/03-folding-view.md`](./docs/03-folding-view.md) says
+why: at this level everything is memory-bound, so the landscape is flat, there is
+no native fold, and no shape appears that a person would not have written.
 
 ## Death condition
 
