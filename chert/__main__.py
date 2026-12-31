@@ -234,6 +234,104 @@ def cmd_plot(args) -> None:
     print(f"wrote {out.relative_to(RESULTS.parent)}")
 
 
+def cmd_arrangement(args) -> None:
+    """The isolating experiment: identical work, different arrangement.
+
+    Death condition, stated before the run:
+
+        If the fastest arrangement is not at least 15% faster than the slowest,
+        arrangement does not matter even in a compute-bound regime, and there is no
+        native form to find in this vocabulary. The programme then has no claim
+        left to test at this level and stops there.
+    """
+    print("death condition (written before running): if the fastest arrangement beats")
+    print("the slowest by less than 15%, arrangement does not matter and this stops.\n")
+
+    cal = calibrate.fma_ceiling()
+    print(f"machine: FMA throughput {cal['fma_throughput_gflops']} GFLOP/s, "
+          f"dependency-chain {cal['fma_latency_gflops']} GFLOP/s "
+          f"({cal['latency_over_throughput']:.2f}x of throughput)\n")
+
+    prob = gen.compute_problem("compute-arrangement", args.per_accumulator)
+    variants = gen.arrangement_variants(prob)
+    churn = not args.no_churn
+    print(f"{len(variants)} arrangements of the same {sum(len(c) for c in prob.chains)} "
+          f"operations, width {prob.width:,}, churn {'on' if churn else 'OFF'}\n")
+
+    # Repeat the whole set: a verdict from one pass is noise. This is the
+    # repeatability gate, and it fired on the first attempt — the spread read
+    # 1.22x on one pass and 1.01x on the next.
+    passes = []
+    for i in range(args.repeat):
+        passes.append(runner.measure_many(variants, runs=args.runs, reps=args.reps, churn=churn))
+        if not passes[-1]:
+            print("nothing measured")
+            return
+    if len({len(p) for p in passes}) != 1:
+        print("a pass dropped a candidate; refusing to compare unequal sets")
+        return
+
+    ms = []
+    for idx in range(len(passes[0])):
+        col = [p[idx] for p in passes]
+        med = statistics.median(x.scheduled_ns for x in col)
+        ms.append(Measurement(
+            candidate=col[0].candidate,
+            textbook_ns=statistics.median(x.textbook_ns for x in col),
+            scheduled_ns=med,
+            ceiling_ns=statistics.median(x.ceiling_ns for x in col),
+        ))
+
+    peak = cal["peak_gflops"]
+    print(f"ceiling: vectorised array FMA {cal.get('array_fma_gflops')} GFLOP/s, "
+          f"register-loop {cal['fma_throughput_gflops']} GFLOP/s; "
+          f"using {peak} GFLOP/s\n")
+    base = next((x for x in ms if len(x.candidate.chains) == 1), ms[0])
+    print(f"  {'strands':>7} {'ops':>4} {'sched ms':>9} {'vs 1strand':>11} "
+          f"{'GFLOP/s':>9} {'of peak':>8}")
+    for x in ms:
+        flag = "  *" if x.suspect_compute(peak) else ""
+        print(f"  {len(x.candidate.chains):>7} {x.candidate.n_ops:>4} "
+              f"{x.scheduled_ns / 1e6:>9.3f} "
+              f"{base.scheduled_ns / x.scheduled_ns:>10.2f}x "
+              f"{x.implied_gflops:>9.1f} {x.implied_gflops / peak:>7.2f}{flag}")
+
+    times = [x.scheduled_ns for x in ms]
+    spread = max(times) / min(times)
+    # per-variant stability across passes: if this is large, the spread is noise
+    stab = []
+    for idx in range(len(passes[0])):
+        col = [p[idx].scheduled_ns for p in passes]
+        stab.append((max(col) - min(col)) / statistics.median(col))
+    print(f"\n  per-variant run-to-run spread: {max(stab) * 100:.1f}% worst, "
+          f"{statistics.median(stab) * 100:.1f}% median")
+    best = min(ms, key=lambda x: x.scheduled_ns)
+    worst = max(ms, key=lambda x: x.scheduled_ns)
+    print(f"\n  spread {spread:.2f}x  ({worst.scheduled_ns / 1e6:.3f} ms at "
+          f"{len(worst.candidate.chains)} strands -> {best.scheduled_ns / 1e6:.3f} ms at "
+          f"{len(best.candidate.chains)} strands)")
+    noisy = max(stab) > 0.05
+    if noisy:
+        print("  verdict: INCONCLUSIVE — run-to-run noise exceeds 5%, so the spread "
+              "is not a property of arrangement")
+    else:
+        print(f"  verdict: arrangement "
+              f"{'MATTERS' if spread >= 1.15 else 'DOES NOT MATTER'} (threshold 1.15x)")
+
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "arrangement.json").write_text(json.dumps({
+        "calibration": cal,
+        "churn": churn,
+        "spread": spread,
+        "verdict": ("inconclusive" if max(stab) > 0.05
+                    else ("matters" if spread >= 1.15 else "does not matter")),
+        "per_variant_spread": stab,
+        "measurements": [x.as_dict() for x in ms],
+    }, indent=2))
+    terrain.render(ms, title="same work, different arrangement", out=RESULTS / "arrangement.svg")
+    print("  wrote results/arrangement.json and results/arrangement.svg")
+
+
 def cmd_landscape(args) -> None:
     """Ask the folding questions about runs already measured."""
     names = args.names or sorted(p.name for p in RESULTS.glob("rung1-*seed*.json"))
@@ -333,6 +431,16 @@ def main(argv=None) -> None:
     pl = sub.add_parser("plot", help="re-draw a saved run without re-measuring")
     pl.add_argument("name", help="file in results/, e.g. rung1-wide-8buf-seed1.json")
     pl.set_defaults(func=cmd_plot)
+
+    ar = sub.add_parser("arrangement", help="same work, different arrangement: does the machine care?")
+    ar.add_argument("--per-accumulator", type=int, default=8)
+    ar.add_argument("--runs", type=int, default=5)
+    ar.add_argument("--reps", type=int, default=30)
+    ar.add_argument("--repeat", type=int, default=3,
+                    help="full passes over the set; the median of these is reported")
+    ar.add_argument("--no-churn", action="store_true",
+                    help="churn is ON by default here: without it the compute loop is hoistable")
+    ar.set_defaults(func=cmd_arrangement)
 
     lc = sub.add_parser("landscape", help="folding view over saved runs (no re-measuring)")
     lc.add_argument("names", nargs="*", help="files in results/; default: all rung1-*")

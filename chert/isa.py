@@ -46,6 +46,11 @@ SYMBOL: dict[str, str] = {
     "mul": "*",
 }
 
+# Arithmetic weight per operation, for the compute-side physics check.
+FLOPS: dict[str, int] = {
+    "add": 1, "sub": 1, "mul": 1, "fma": 2, "perm": 0, "red": 1,
+}
+
 # Buffer pool. Names are addresses, not meanings. Any resemblance to a variable
 # is the reader's bias.
 BUFFERS: tuple[str, ...] = ("a", "b", "c", "d", "e", "f", "g", "h")
@@ -274,8 +279,24 @@ class Measurement:
         moved = len(self.candidate.touched) * self.candidate.width * 8
         return moved / (self.scheduled_ns / 1e9) / 1e9
 
+    @property
+    def implied_gflops(self) -> float:
+        """Arithmetic this timing *requires*, in GFLOP/s.
+
+        The mirror of `implied_gbs`. In a compute-bound regime the memory ceiling
+        cannot catch a bogus figure, because the figure is nowhere near the memory
+        limit; the arithmetic ceiling is what binds.
+        """
+        if not self.scheduled_ns:
+            return float("inf")
+        flops = sum(FLOPS.get(o.kind, 1) for o in self.candidate.ops)
+        return flops * self.candidate.width / (self.scheduled_ns / 1e9) / 1e9
+
     def suspect(self, peak_gbs: float) -> bool:
         return self.implied_gbs > peak_gbs
+
+    def suspect_compute(self, peak_gflops: float) -> bool:
+        return self.implied_gflops > peak_gflops
 
     def as_dict(self) -> dict:
         return {

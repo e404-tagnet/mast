@@ -42,9 +42,11 @@ Not "a new programming language". One falsifiable sentence:
 
 If that is false, the programme is empty. That is the point of stating it this
 way. Current answer: it is true, by roughly 2x, and no better than a human — and the
-folding analysis in [`docs/03-folding-view.md`](./docs/03-folding-view.md) says
-why: at this level everything is memory-bound, so the landscape is flat, there is
-no native fold, and no shape appears that a person would not have written.
+folding analysis in [`docs/03-folding-view.md`](./docs/03-folding-view.md) and
+[`docs/04-compute-regime.md`](./docs/04-compute-regime.md) says why: in both a
+memory-bound and a compute-bound regime the cost landscape is flat, so there is no
+native fold, and no shape appears that a person would not have written. Arrangement
+is not yet a lever on this hardware.
 
 ## Death condition
 

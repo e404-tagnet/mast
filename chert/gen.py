@@ -223,3 +223,80 @@ def split_chains(prob: Problem, n: int = 2) -> Candidate:
             )
         )
     return Candidate(width=prob.width, tile=4096, chains=tuple(chains))
+
+# ---------------------------------------------------------------------------
+# Compute-bound regime.
+#
+# Everything above streams over buffers larger than cache, so it is memory-bound
+# and the arrangement of work cannot matter. Here the working set is L2-resident
+# and each element carries many arithmetic operations, so the machine has to
+# discriminate between arrangements. That is the regime where a native form, if
+# one exists, can be seen.
+# ---------------------------------------------------------------------------
+
+COMPUTE_WIDTH = 1 << 15  # 32768 doubles = 256 KiB per buffer, comfortably L2-resident
+ACCUMULATORS = ("a", "d", "e", "f")
+COMPUTE_INPUTS = ("b", "c")
+
+
+def compute_problem(
+    name: str = "compute-32op", per_accumulator: int = 8
+) -> Problem:
+    """Four independent accumulators, each folding two shared inputs.
+
+    Every operation is an in-place fused multiply-add, so each one is live by
+    construction and reads only its own accumulator plus the never-written inputs.
+    That makes the work genuinely partitionable into independent strands, which is
+    the only thing the arrangement experiment varies.
+    """
+    ops = tuple(
+        Op("fma", acc, (acc, COMPUTE_INPUTS[0], COMPUTE_INPUTS[1]))
+        for acc in ACCUMULATORS
+        for _ in range(per_accumulator)
+    )
+    return Problem(name=name, width=COMPUTE_WIDTH, chains=(ops,))
+
+
+def arrangement_variants(prob: Problem) -> list[Candidate]:
+    """Identical work, different arrangement. The isolating experiment.
+
+    Same operations, same buffers, same width, same tiling. Only the partition into
+    independent strands changes — and one extra variant where the order is
+    interleaved but the strand count is still one, to separate "different order"
+    from "stated independence". If cost moves at all between these, the machine has
+    a preference. If it does not, the machine is indifferent to arrangement and the
+    folding result from the memory-bound regime was not an artefact.
+    """
+    ops = [op for ch in prob.chains for op in ch]
+    per_buf = {b: [o for o in ops if o.dst == b] for b in ACCUMULATORS}
+    tile = min(4096, prob.width)
+
+    out: list[Candidate] = []
+
+    # one strand, grouped: a pure dependency chain, no parallel work exposed
+    out.append(
+        Candidate(
+            width=prob.width, tile=tile,
+            chains=(tuple(o for b in ACCUMULATORS for o in per_buf[b]),),
+        )
+    )
+
+    # one strand, interleaved order: same strand count, different order
+    inter: list[Op] = []
+    for i in range(len(per_buf[ACCUMULATORS[0]])):
+        for b in ACCUMULATORS:
+            inter.append(per_buf[b][i])
+    out.append(Candidate(width=prob.width, tile=tile, chains=(tuple(inter),)))
+
+    # 2 and 4 strands: the same work, stated as independent
+    for n in (2, 4):
+        buckets: list[list[Op]] = [[] for _ in range(n)]
+        for i, b in enumerate(ACCUMULATORS):
+            buckets[i % n].extend(per_buf[b])
+        out.append(
+            Candidate(
+                width=prob.width, tile=tile,
+                chains=tuple(tuple(bk) for bk in buckets if bk),
+            )
+        )
+    return out
