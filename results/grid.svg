@@ -12,11 +12,11 @@
 <line x1="92" y1="445.9" x2="782" y2="445.9" stroke="#f38ba8" stroke-width="1.6" opacity="0.8"/>
 <text x="774" y="437.9" fill="#f38ba8" font-size="12" text-anchor="end">textbook baseline 1.00x</text>
 <line x1="134.1" y1="72" x2="134.1" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
-<text x="134.1" y="508" fill="#6c7086" font-size="12" text-anchor="middle">1073741824.0 MiB</text>
+<text x="134.1" y="508" fill="#6c7086" font-size="12" text-anchor="middle">98 KiB</text>
 <line x1="363.3" y1="72" x2="363.3" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
-<text x="363.3" y="508" fill="#6c7086" font-size="12" text-anchor="middle">1099511627776.0 MiB</text>
+<text x="363.3" y="508" fill="#6c7086" font-size="12" text-anchor="middle">977 KiB</text>
 <line x1="592.5" y1="72" x2="592.5" y2="486" stroke="#313244" stroke-width="1" stroke-dasharray="2 6"/>
-<text x="592.5" y="508" fill="#6c7086" font-size="12" text-anchor="middle">1125899906842624.0 MiB</text>
+<text x="592.5" y="508" fill="#6c7086" font-size="12" text-anchor="middle">10 MiB</text>
 <circle cx="92.0" cy="112.5" r="7.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
 <circle cx="230.0" cy="113.4" r="7.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>
 <circle cx="368.0" cy="125.4" r="7.8" fill="#a6e3a1" fill-opacity="0.55" stroke="#a6e3a1" stroke-width="1.2"/>

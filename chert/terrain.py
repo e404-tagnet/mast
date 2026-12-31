@@ -89,7 +89,7 @@ def render(ms: list[Measurement], title: str = "", out: str | Path | None = None
         f'text-anchor="end">textbook baseline 1.00x</text>'
     )
 
-    # x ticks
+    # x ticks: log10 of bytes
     for e in range(int(math.floor(x0)), int(math.ceil(x1)) + 1):
         if not (x0 <= e <= x1):
             continue
@@ -98,8 +98,13 @@ def render(ms: list[Measurement], title: str = "", out: str | Path | None = None
             f'<line x1="{x:.1f}" y1="{PAD_T}" x2="{x:.1f}" y2="{PAD_T + plot_h}" '
             f'stroke="{GRID}" stroke-width="1" stroke-dasharray="2 6"/>'
         )
-        kib = 1024 ** e / 1024
-        label = f"{kib:.0f} KiB" if kib < 1024 else f"{kib / 1024:.1f} MiB"
+        kib = (10 ** e) / 1024
+        if kib < 1024:
+            label = f"{kib:.0f} KiB"
+        elif kib < 1024 * 1024:
+            label = f"{kib / 1024:.0f} MiB"
+        else:
+            label = f"{kib / (1024 * 1024):.1f} GiB"
         p.append(
             f'<text x="{x:.1f}" y="{PAD_T + plot_h + 22}" fill="{DIM}" font-size="12" '
             f'text-anchor="middle">{label}</text>'
