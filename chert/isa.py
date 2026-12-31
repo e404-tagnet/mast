@@ -1,22 +1,21 @@
 """Chert — the machine-side representation.
 
-A candidate program is *not* text. It is a tiled straight-line schedule over
-fixed-width flat buffers: a list of operations plus one tiling integer.
+A candidate program is *not* text. It is a set of independent chains of
+elementwise operations, plus one tiling integer.
 
-Deliberately absent from the primitives: loops, variables, names with meaning,
-control flow, functions. A candidate can only say "read, write, arithmetic,
-and in what order" — which is the whole of what the hardware actually offers.
+Deliberately absent from the primitives: loops, variables, control flow,
+functions, named abstractions. A candidate can only say "read, write,
+arithmetic, in what order, in how many independent strands" — which is the whole
+of what the hardware offers.
 
-Everything above that (loops, indices, nesting) is emitted later, and only so
-the machine will run it.
+Everything above that is emitted later, and only so the machine will run it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-# The machine's entire vocabulary. Arity is fixed; nothing takes a variable
-# number of arguments, because variable argument counts are a human convenience.
+# The machine's entire vocabulary. Arity is fixed.
 ARITY: dict[str, int] = {
     "add": 2,
     "sub": 2,
@@ -30,13 +29,18 @@ SYMBOL: dict[str, str] = {
     "mul": "*",
 }
 
-# Buffer pool. Names are addresses, not meanings. Any resemblance to a
-# variable is the reader's bias.
+# Buffer pool. Names are addresses, not meanings. Any resemblance to a variable
+# is the reader's bias.
 BUFFERS: tuple[str, ...] = ("a", "b", "c", "d", "e", "f", "g", "h")
 
-# The one physical dimension a candidate is allowed to reason about: how much
-# of the working set is touched before moving on. Cache tier, in one integer.
+# The one physical dimension a candidate reasons about directly: how much of the
+# working set is touched before moving on. Cache tier, in one integer.
 TILES: tuple[int, ...] = (1024, 4096, 16384, 65536, 262144)
+
+# Recipe a human expert would use without searching: fuse everything, keep the
+# tile comfortably inside L2, unroll by hand. Column C of the comparison.
+CEILING_TILE = 4096
+CEILING_UNROLL = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,9 +62,17 @@ class Op:
             if name not in BUFFERS:
                 raise ValueError(f"unknown buffer: {name!r}")
 
-    def as_c(self, idx: str) -> str:
-        """Elementwise C for lane `idx`."""
+    def as_c(self, idx: str, scale: str | None = None) -> str:
+        """Elementwise C for lane `idx`.
+
+        `scale` multiplies the first source. It is used to make each operation
+        depend on a value that changes every repetition, so nothing can be hoisted
+        or recognised as repetition-invariant. All three emitters apply it
+        identically, so the three still compute the same answer.
+        """
         src = [f"{s}[{idx}]" for s in self.args]
+        if scale and src:
+            src[0] = f"({src[0]} * {scale})"
         if self.kind == "fma":
             return f"{self.dst}[{idx}] = {src[0]} * {src[1]} + {src[2]};"
         return f"{self.dst}[{idx}] = {src[0]} {SYMBOL[self.kind]} {src[1]};"
@@ -74,11 +86,16 @@ class Op:
 
 @dataclass(frozen=True, slots=True)
 class Candidate:
-    """A complete program in the machine-side representation."""
+    """A complete program: independent chains, one tiling, one width.
+
+    Chains are executed *interleaved, element by element*, inside the tile. That
+    interleaving is not a hint bolted on afterwards — it is the reason the
+    representation has chains at all.
+    """
 
     width: int
     tile: int
-    ops: tuple[Op, ...]
+    chains: tuple[tuple[Op, ...], ...]
 
     def __post_init__(self) -> None:
         if self.width <= 0:
@@ -87,6 +104,55 @@ class Candidate:
             raise ValueError("tile must be positive")
         if self.tile > self.width:
             raise ValueError("tile exceeds width")
+        if not self.chains:
+            raise ValueError("a candidate needs at least one chain")
+        self._check_independence()
+        self._check_live()
+
+    def _check_live(self) -> None:
+        """No operation may write a buffer that nothing consumes before rewriting it.
+
+        A dead store is not work. If a candidate contains one, the optimiser
+        deletes it, and the measurement then reports the compiler's cleverness
+        instead of the schedule's. So the space under test contains only live
+        programs, and this rule is what makes the space honest.
+        """
+        for ci, chain in enumerate(self.chains):
+            consumed: dict[str, bool] = {}
+            written: set[str] = set()
+            for op in chain:
+                for src in op.reads():
+                    consumed[src] = True
+                if op.dst in written and not consumed.get(op.dst, False):
+                    raise ValueError(
+                        f"chain {ci}: {op.dst} is rewritten before anything consumes it "
+                        "(dead store)"
+                    )
+                written.add(op.dst)
+                consumed[op.dst] = False
+
+    def _check_independence(self) -> None:
+        """Chains must not depend on each other, or the interleave is a lie."""
+        writes = [set().union(*[o.writes() for o in ch]) if ch else set() for ch in self.chains]
+        for i, wi in enumerate(writes):
+            for j, wj in enumerate(writes):
+                if i != j and (wi & wj):
+                    raise ValueError(
+                        f"chains {i} and {j} both write {sorted(wi & wj)}: not independent"
+                    )
+        for i, ch in enumerate(self.chains):
+            reads = set().union(*[o.reads() for o in ch]) if ch else set()
+            for j, wj in enumerate(writes):
+                if i != j and (reads & wj):
+                    raise ValueError(
+                        f"chain {i} reads {sorted(reads & wj)} written by chain {j}: "
+                        "not independent"
+                    )
+
+    @property
+    def ops(self) -> tuple[Op, ...]:
+        """All operations, flattened. Order only matters within a chain."""
+        return tuple(op for ch in self.chains for op in ch)
 
     @property
     def touched(self) -> tuple[str, ...]:
@@ -100,39 +166,79 @@ class Candidate:
 
     @property
     def working_set_bytes(self) -> int:
-        """Bytes live at once, per tile. The only cost fact a candidate knows."""
+        """Bytes live at once, per tile. The only cost fact a candidate holds."""
         return self.tile * 8 * len(self.touched)
 
+    @property
+    def n_ops(self) -> int:
+        return sum(len(ch) for ch in self.chains)
+
     def signature(self) -> tuple:
-        """Structural identity, used for distance and for de-duplication."""
-        return (self.width, self.tile, tuple((o.kind, o.dst, o.args) for o in self.ops))
+        """Structural identity, used for de-duplication."""
+        return (
+            self.width,
+            self.tile,
+            tuple(tuple((o.kind, o.dst, o.args) for o in ch) for ch in self.chains),
+        )
 
     def shape_signature(self) -> tuple:
-        """Structure with the tiling and widths removed: the *form* only."""
+        """Structure with tiling, width and buffer names removed: the *form*."""
+        return tuple(tuple((o.kind, len(o.args)) for o in ch) for ch in self.chains)
+
+    def flat_signature(self) -> tuple:
+        """Form with the chain partition discarded: the raw form stream."""
         return tuple((o.kind, len(o.args)) for o in self.ops)
 
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
-    """One run of one candidate on real hardware."""
+    """One candidate, run three ways on real hardware."""
 
     candidate: Candidate
     textbook_ns: float
-    tiled_ns: float
-    speedup: float
-    checksum: float
+    scheduled_ns: float
+    ceiling_ns: float
+
+    @property
+    def speedup(self) -> float:
+        """Scheduled vs textbook: what the representation buys over the default."""
+        return self.textbook_ns / self.scheduled_ns if self.scheduled_ns else float("inf")
+
+    @property
+    def ceiling_ratio(self) -> float:
+        """Scheduled vs hand-tuned. 1.0 means the representation reached the ceiling."""
+        return self.ceiling_ns / self.scheduled_ns if self.scheduled_ns else float("inf")
+
+    @property
+    def implied_gbs(self) -> float:
+        """*Minimum* memory traffic this timing requires, in GB/s.
+
+        Counted as one read or write of each touched buffer — a lower bound, so a
+        figure that fails this check is impossible under any implementation. If the
+        minimum already exceeds what the machine can stream, the timing is not a
+        result; it is a broken measurement wearing a result's clothes.
+        """
+        if not self.scheduled_ns:
+            return float("inf")
+        moved = len(self.candidate.touched) * self.candidate.width * 8
+        return moved / (self.scheduled_ns / 1e9) / 1e9
+
+    def suspect(self, peak_gbs: float) -> bool:
+        return self.implied_gbs > peak_gbs
 
     def as_dict(self) -> dict:
         return {
             "width": self.candidate.width,
             "tile": self.candidate.tile,
-            "n_ops": len(self.candidate.ops),
-            "ops": [
-                {"kind": o.kind, "dst": o.dst, "args": list(o.args)}
-                for o in self.candidate.ops
+            "n_ops": self.candidate.n_ops,
+            "n_chains": len(self.candidate.chains),
+            "chains": [
+                [{"kind": o.kind, "dst": o.dst, "args": list(o.args)} for o in ch]
+                for ch in self.candidate.chains
             ],
             "textbook_ns": self.textbook_ns,
-            "tiled_ns": self.tiled_ns,
+            "scheduled_ns": self.scheduled_ns,
+            "ceiling_ns": self.ceiling_ns,
             "speedup": self.speedup,
-            "checksum": self.checksum,
+            "ceiling_ratio": self.ceiling_ratio,
         }

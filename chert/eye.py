@@ -97,6 +97,23 @@ def render(cand: Candidate, title: str = "", out: str | Path | None = None) -> s
             f'text-anchor="middle">{op.kind}</text>'
         )
 
+    # chain boundaries: the partition is the point of the representation, so show it
+    idx = 0
+    for ci, chain in enumerate(cand.chains):
+        if ci:
+            bx = (_node_x(idx - 1) + _node_x(idx)) / 2
+            parts.append(
+                f'<line x1="{bx:.1f}" y1="{PAD_TOP - 16}" x2="{bx:.1f}" '
+                f'y2="{height - 24}" stroke="{ACCENT}" stroke-width="1" '
+                f'stroke-dasharray="4 5" opacity="0.5"/>'
+            )
+        mid = (_node_x(idx) + _node_x(idx + len(chain) - 1)) / 2
+        parts.append(
+            f'<text x="{mid:.1f}" y="{PAD_TOP - 22}" fill="{ACCENT}" font-size="11" '
+            f'text-anchor="middle">chain {ci} · {len(chain)} ops</text>'
+        )
+        idx += len(chain)
+
     # header
     parts.append(
         f'<text x="{PAD_X}" y="30" fill="{TEXT}" font-size="15">{title or "chert candidate"}</text>'

@@ -3,7 +3,8 @@
 Deliverable D2 from the original PID, done properly: every human assumption this
 programme inherits, stated out loud, with whether it can be designed away.
 
-The useful form of "de-homo'ing" is not a new kernel. It is this list.
+The useful form of *systemising* — stripping inherited assumption down to what
+the machine actually is — is not a new kernel. It is this list.
 
 | # | Assumption inherited | Layer | Can it be removed? |
 |---|---|---|---|

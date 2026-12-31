@@ -14,9 +14,13 @@
 
 > A language machine-built, not machine-shaped.
 
-**Status: instrument stage.** Nothing here claims to be a language yet. What
-exists is a measuring instrument and a blind search over a machine-side program
-representation. If a language appears, it is a finding, not a deliverable.
+**Status: instrument stage, first honest number.** Nothing here claims to be a
+language yet. What exists is a measuring instrument, a blind search over a
+machine-side program representation, and one result that survived its own
+errors: an explicit schedule beats ordinary source code by about **2x** and ties
+a competent hand-written loop, no better. Read
+[`docs/02-second-measurement.md`](./docs/02-second-measurement.md) before
+believing any figure here — it records five ways the instrument lied first.
 
 This repository was previously `radix-n-system`, and the imagined language was
 called AXON. Both names are retired. The original framing decks are kept in
@@ -37,7 +41,7 @@ Not "a new programming language". One falsifiable sentence:
 > compiler will not reorder across the constraints a human wrote down.
 
 If that is false, the programme is empty. That is the point of stating it this
-way.
+way. Current answer: it is true, by roughly 2x, and no better than a human.
 
 ## Death condition
 
@@ -65,7 +69,8 @@ A project that cannot fail cannot teach anything.
 ```bash
 python3 -m chert eye                 # draw the textbook schedule
 python3 -m chert grid --ops 10       # sweep tiling over one fixed schedule
-python3 -m chert sample 24 --seed 1  # blind sample, writes results/terrain
+python3 -m chert rung1 --churn        # the comparison, the honest way
+python3 -m chert calibrate           # this machine's streaming bandwidth
 ```
 
 Requires `gcc`. Writes `.cache/build/` (compiled candidates) and `results/`.
@@ -85,6 +90,12 @@ into an opinion.
 6. Never name a pattern by its human function. Call a shape by its shape.
 7. Never add a primitive because a result was awkward to express. That is
    guidance, not discovery.
+8. **Run every benchmark twice: once plain, once with `--churn`.** Churn makes
+   every operand change each repetition. A result that only exists in the plain
+   run is a cache measurement, not a schedule measurement — this is how a "7x"
+   turned out to be a "2x" (see `docs/02-second-measurement.md`).
+9. Exclude anything the physics check flags. An implied bandwidth above the
+   machine's own calibrated ceiling is a broken measurement, not a fast schedule.
 
 ## Provenance: what already lost
 
